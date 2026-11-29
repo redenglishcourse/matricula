@@ -593,6 +593,84 @@ function receitaHtml(){
     '<p class="ajuda" style="margin-top:0">Copie o CPF e a data, abra o site da Receita, resolva o "não sou um robô" e marque aqui o resultado. '+
     (pend?'<b>O contrato só pode ser aprovado quando todos estiverem como Regular.</b>':'<b style="color:#166534">Tudo conferido ✓</b>')+'</p>'+linhas+cnpj+'</div>';
 }
+/* ---------- Imagens do comprovante (colar print / escolher arquivo) ---------- */
+function hojeBR(){ var d=new Date(); return ('0'+d.getDate()).slice(-2)+'/'+('0'+(d.getMonth()+1)).slice(-2)+'/'+d.getFullYear(); }
+function reduzirImagem(fonte){
+  // Deixa a imagem leve (até 1600 px, JPEG) para caber no recibo e subir rápido.
+  return new Promise(function(ok, falha){
+    var url = typeof fonte==='string' ? fonte : URL.createObjectURL(fonte);
+    var im=new Image();
+    im.onload=function(){
+      var k=Math.min(1, 1600/Math.max(im.width, im.height)), c=document.createElement('canvas');
+      c.width=Math.round(im.width*k); c.height=Math.round(im.height*k);
+      var g=c.getContext('2d'); g.fillStyle='#fff'; g.fillRect(0,0,c.width,c.height); g.drawImage(im,0,0,c.width,c.height);
+      ok(c.toDataURL('image/jpeg', 0.85));
+    };
+    im.onerror=function(){ falha(new Error('Não consegui ler essa imagem. Use uma foto ou print (JPG/PNG).')); };
+    im.src=url;
+  });
+}
+var COLAR_DESTINO=null;
+document.addEventListener('paste', function(ev){
+  if(!COLAR_DESTINO) return;
+  var itens=(ev.clipboardData&&ev.clipboardData.items)||[];
+  for(var i=0;i<itens.length;i++){ if(itens[i].type.indexOf('image/')===0){ ev.preventDefault(); var f=COLAR_DESTINO; reduzirImagem(itens[i].getAsFile()).then(f); return; } }
+});
+function pedirImagemColada(pronto, avisar){
+  // 1º tenta ler a área de transferência direto; se o navegador bloquear, espera o Ctrl+V.
+  COLAR_DESTINO=function(img){ COLAR_DESTINO=null; pronto(img); };
+  var pedirCtrlV=function(){ avisar('Agora aperte Ctrl + V (no celular: toque e segure → Colar) para colar o print do comprovante.'); };
+  if(navigator.clipboard && navigator.clipboard.read){
+    navigator.clipboard.read().then(function(itens){
+      for(var i=0;i<itens.length;i++){ var t=itens[i].types.filter(function(x){ return x.indexOf('image/')===0; })[0];
+        if(t) return itens[i].getType(t).then(reduzirImagem).then(function(img){ if(COLAR_DESTINO) COLAR_DESTINO(img); }); }
+      avisar('Não encontrei imagem copiada. No WhatsApp Web, clique com o botão direito na imagem → Copiar imagem, e tente de novo.');
+    }).catch(pedirCtrlV);
+  } else pedirCtrlV();
+}
+
+/* ---------- Converter contrato pendente em Sem compromisso ---------- */
+function abrirConversaoSC(o){
+  var box=$('caixaConverter');
+  if(!box){ box=document.createElement('div'); box.id='caixaConverter'; $('msgDet').insertAdjacentElement('afterend', box); }
+  var planos=((INICIO&&INICIO.planos)||[]).filter(function(p){ return p.ativo!==false && p.documento==='Recibo de pagamento'; });
+  var valorDe=function(f){ var p=planos.filter(function(x){ return String(x.nome).toLowerCase().indexOf(f.toLowerCase())===0; })[0]; return p?p.valorParcela:''; };
+  var formato=/particular/i.test(o.planoNome||'')?'Particular':'Turma';
+  var IMG='';
+  box.innerHTML='<div class="card" style="box-shadow:0 0 0 2px var(--amarelo, #F4B63C);margin-bottom:12px">'+
+    '<h3>Converter em Sem compromisso</h3><p class="ajuda" style="margin-top:0">Os dados que o aluno preencheu são aproveitados. O documento vira recibo e continua <b>Pendente</b>: depois é só confirmar o pagamento e gerar o recibo.</p>'+
+    '<div class="grade">'+
+      '<div><label>Formato</label><select id="scFormato"><option'+(formato==='Turma'?' selected':'')+'>Turma</option><option'+(formato==='Particular'?' selected':'')+'>Particular</option></select></div>'+
+      '<div><label>Valor pago (R$)</label><input id="scValor" inputmode="decimal" value="'+esc_(valorDe(formato))+'"></div>'+
+      '<div><label>Data do PIX</label><input id="scData" placeholder="dd/mm/aaaa" value="'+hojeBR()+'"></div>'+
+      '<div style="grid-column:1/-1"><label>Motivo (opcional)</label><input id="scMotivo" placeholder="Ex.: o aluno escolheu 1 módulo por engano"></div>'+
+    '</div>'+
+    '<label style="margin-top:10px;display:block">Comprovante do PIX (foto ou print) — obrigatório</label>'+
+    '<div class="barra" style="align-items:center"><button class="b2" id="scColar">Colar print</button>'+
+      '<label class="b2" style="display:inline-flex;align-items:center;padding:9px 14px;border-radius:10px;font-weight:600;cursor:pointer;margin:0">Escolher arquivo<input type="file" id="scArquivo" accept="image/*" style="display:none"></label>'+
+      '<span class="ajuda" id="scDica" style="margin:0">No WhatsApp Web: botão direito na imagem → Copiar imagem → Colar print.</span></div>'+
+    '<div id="scPrevia" style="margin:10px 0"></div>'+
+    '<div class="barra"><button class="b3" id="scConfirmar">Converter</button><button class="b2" id="scCancelar">Cancelar</button></div><div class="msg" id="msgSC"></div></div>';
+  box.scrollIntoView({behavior:'smooth', block:'center'});
+  var mostrar=function(img){ IMG=img; $('scPrevia').innerHTML='<img src="'+img+'" style="max-width:260px;max-height:260px;border:1px solid #E3E6EB;border-radius:10px"> <span style="color:var(--verde);font-weight:600">Comprovante pronto ✓</span>'; limparMsgSC(); };
+  var limparMsgSC=function(){ $('msgSC').className='msg'; };
+  $('scFormato').onchange=function(){ var v=valorDe(this.value); if(v) $('scValor').value=v; };
+  $('scData').oninput=function(){ var v=this.value.replace(/\D/g,'').slice(0,8); this.value=v.replace(/(\d{2})(\d)/,'$1/$2').replace(/(\d{2})(\d)/,'$1/$2'); };
+  $('scColar').onclick=function(){ pedirImagemColada(mostrar, function(t){ msg('msgSC', t, 'info'); }); };
+  COLAR_DESTINO=mostrar; // Ctrl+V direto também funciona enquanto a caixa está aberta
+  $('scArquivo').onchange=function(){ var f=this.files&&this.files[0]; if(f) reduzirImagem(f).then(mostrar).catch(function(e){ msg('msgSC', e.message, 'erro'); }); };
+  $('scCancelar').onclick=function(){ COLAR_DESTINO=null; box.innerHTML=''; };
+  $('scConfirmar').onclick=function(){
+    if(!IMG) return msg('msgSC','Anexe o comprovante: cole o print ou escolha a imagem.','erro');
+    if(!/^\d{2}\/\d{2}\/\d{4}$/.test($('scData').value)) return msg('msgSC','Data do PIX inválida (dd/mm/aaaa).','erro');
+    if(!$('scValor').value.trim()) return msg('msgSC','Informe o valor pago.','erro');
+    var bt=this; bt.disabled=true; bt.textContent='Convertendo…';
+    adm('admConverterSemCompromisso', o.id, { formato:$('scFormato').value, valor:$('scValor').value, dataPix:$('scData').value, imagem:IMG, motivo:$('scMotivo').value })
+      .then(function(){ COLAR_DESTINO=null; return recarregar(o.id, '✓ Convertido em Sem compromisso. Agora confira o CPF e clique em "Confirmar pagamento e gerar recibo".'); })
+      .catch(function(e){ bt.disabled=false; bt.textContent='Converter'; msg('msgSC', e.message, 'erro'); });
+  };
+}
+
 function versaoAnteriorHtml(o, reaceite){
   var quando=esc_(o.versaoAnteriorAssinadoEm||o.assinadoEm||'–');
   var motivo=o.versaoAnteriorMotivo?' Motivo: '+esc_(o.versaoAnteriorMotivo)+'.':'';
@@ -630,7 +708,7 @@ function pedirMotivoVersao(o, coletar, botaoSalvar){
 }
 
 function desenharDetalhe(aviso, tipoAviso){
-  EDITANDO=false;
+  EDITANDO=false; COLAR_DESTINO=null;
   var o=ATUAL.obj, st=o.status;
   var reaceite = st==='Aguardando novo aceite';
   var temPdf = !!o.pdfId;
@@ -646,6 +724,7 @@ function desenharDetalhe(aviso, tipoAviso){
       '<button class="b4" id="aWhats"'+(temPdf?'':' disabled title="Aprove primeiro"')+'>WhatsApp</button>'+
       '<button class="b2" id="aCopiarMsg"'+(temPdf?'':' disabled title="Aprove primeiro"')+'>Copiar mensagem</button>'+
       (temPdf?'<a class="b2" id="aBaixar" style="text-decoration:none;display:inline-flex;align-items:center;padding:9px 14px;border-radius:10px;font-weight:600" href="https://drive.google.com/uc?export=download&id='+encodeURIComponent(o.pdfId)+'" target="_blank" rel="noopener">Baixar PDF</a>':'<button class="b2" disabled title="Aprove primeiro">Baixar PDF</button>')+
+      (!ATUAL.ehRecibo && st==='Pendente' ? '<button class="b2" id="aConverterSC" title="O aluno queria o Sem compromisso e escolheu outro plano">Converter em Sem compromisso</button>' : '')+
       '<button class="bx" id="aExcluir">Excluir</button>'+
     '</div></div>'+
     '<div class="msg" id="msgDet"></div>'+
@@ -659,7 +738,10 @@ function desenharDetalhe(aviso, tipoAviso){
       '<button class="b1" id="aReaceite">Enviar link de novo aceite (e-mail + WhatsApp)</button><button class="b2" id="aReaceiteCopiar">Copiar mensagem com o link</button></div></div>' : '')+
     organizarTurmaHtml()+
     (ATUAL.ehRecibo ? '<div class="card'+(o.pdfId?'':' card-alerta')+'"><h3>Comprovante do PIX</h3>'+
-      (o.pagamentoUrl ? '<a class="b2 mini lk" href="'+esc_(o.pagamentoUrl)+'">Abrir comprovante enviado pelo aluno ↗</a>' : '<span class="ajuda">Nenhum comprovante anexado.</span>')+
+      (o.pagamentoUrl ? '<a class="b2 mini lk" href="'+esc_(o.pagamentoUrl)+'" target="_blank" rel="noopener">Ver comprovante ↗</a>' : '<span class="ajuda">Nenhum comprovante anexado.</span>')+
+      '<div id="compImg" style="margin-top:8px">'+(o.comprovanteImgId?'<span style="color:var(--verde);font-weight:600">Imagem do comprovante pronta: ela vai dentro do recibo ✓</span>':
+        (ATUAL.comprovantePdf?'<span class="ajuda" style="margin:0">O comprovante veio em PDF: convertendo em imagem para entrar no recibo…</span>':''))+'</div>'+
+      (o.pagamentoUrl && !o.comprovanteImgId ? '<div class="barra" style="margin-top:6px"><button class="b2 mini" id="compColar">Colar print do comprovante</button></div>' : '')+
       '<p class="ajuda" style="margin-bottom:0">Confira no extrato da conta se o PIX de <b>R$ '+esc_(o.valorParcela)+'</b> realmente entrou antes de confirmar. Data informada pelo aluno: <b>'+esc_(o.primeiroPagamento)+'</b>.</p></div>' : '')+
     receitaHtml()+
     (temPdf ? '<div class="card"><h3>PDF</h3><a href="'+esc_(o.pdfUrl)+'">Abrir PDF no Drive</a>'+(o.pdfMesPasta?' · cópia na pasta <b>'+esc_(o.pdfMesPasta)+'</b>':' · <span style="color:#991b1b">sem cópia '+(ATUAL.ehRecibo?'na pasta dos recibos':'na pasta do mês')+'</span> <button class="b2 mini" id="aCopiarMes">'+(ATUAL.ehRecibo?'Salvar cópia na pasta dos recibos':'Salvar cópia na pasta do mês')+'</button>')+' <button class="b2 mini" id="aOutraPasta">Salvar cópia em outra pasta…</button>'+(ATUAL.ehRecibo?'':(o.onedriveId?' · <b style="color:#1E7A46">cópia no OneDrive ✓</b>':' · <span style="color:#5B6272">sem cópia no OneDrive</span> <button class="b2 mini" id="aOneDrive">Salvar cópia no OneDrive</button>'))+(o.emailEnviadoEm?' · e-mail enviado em '+esc_(o.emailEnviadoEm):'')+'</div>' : '')+
@@ -815,6 +897,20 @@ function desenharDetalhe(aviso, tipoAviso){
         .catch(function(){ livre(b); msg('msgDet', e.message, 'erro'); });
     });
   };
+  if($('aConverterSC')) $('aConverterSC').onclick=function(){ abrirConversaoSC(o); };
+  if($('compColar')) $('compColar').onclick=function(){
+    var bt=this;
+    pedirImagemColada(function(img){
+      ocupado(bt,'Salvando…');
+      adm('admSalvarComprovanteImg', o.id, img).then(function(){ return recarregar(o.id, '✓ Print do comprovante salvo: ele vai dentro do recibo.'); })
+        .catch(function(e){ livre(bt); msg('msgDet', e.message, 'erro'); });
+    }, function(t){ msg('msgDet', t, 'info'); });
+  };
+  if(ATUAL.ehRecibo && ATUAL.comprovantePdf && !o.comprovanteImgId && !ATUAL._tentouPdf){
+    ATUAL._tentouPdf=true;
+    adm('admComprovantePdfImagem', o.id).then(function(){ return recarregar(o.id, '✓ O comprovante em PDF foi convertido em imagem: ele vai dentro do recibo.'); })
+      .catch(function(e){ if($('compImg')) $('compImg').innerHTML='<span style="color:#991b1b">'+esc_(e.message)+'</span>'; });
+  }
   $('aExcluir').onclick=function(){
     if(!confirm('Excluir DEFINITIVAMENTE o contrato de '+o.nome+'?\n\nApaga o contrato do sistema, a assinatura e o PDF (vão para a lixeira do Drive). A planilha de matrículas NÃO é alterada.')) return;
     var b=this; ocupado(b,'Excluindo…');
