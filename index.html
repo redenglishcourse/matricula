@@ -1163,6 +1163,11 @@ $('cGerar').onclick=function(){
   if(falta.length) return mostrarMsg('cMsg','Falta preencher: '+falta.join(', ')+'.');
   var b=this; b.disabled=true; b.textContent='Gerando…';
   run('criarLinkConsultor', SENHA_CONSULTOR, d).then(function(r){
+    // Proteção: se o servidor devolveu outro tipo, o Apps Script ainda está na versão antiga (faltou "Nova versão" na implantação).
+    if((d.quem==='RESP' && r.tipo!=='MENOR') || (d.quem==='PJ' && r.tipo!=='PJ')){
+      mostrarMsg('cMsg','O link saiu errado: o servidor ainda está na versão antiga. Avise o administrador para publicar a Nova versão no Apps Script e gere o link de novo. NÃO envie este link.');
+      return;
+    }
     var pl=r.plano, recibo=pl.documento==='Recibo de pagamento';
     $('cResumo').innerHTML='<b>'+esc_(r.aluno)+'</b>'+(r.tipo==='MENOR'?' – quem assina e paga: <b>'+esc_(r.responsavel||'o responsável')+'</b>':(r.tipo==='PJ'?' – contrato pela <b>empresa (CNPJ)</b>'+(r.responsavel?', representante '+esc_(r.responsavel):''):''))+'<br>'+esc_(pl.nome)+' · R$ '+esc_(pl.valorParcela)+'/mês'+
       (recibo?'':' · '+esc_(pl.parcelas)+' parcelas · 1ª em '+esc_(r.primeiroPagamento))+'<br>'+
