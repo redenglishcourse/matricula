@@ -961,7 +961,7 @@ function carregarOneDrive(){
 /* ---------- Mensagens prontas (WhatsApp e "Copiar mensagem") ---------- */
 function empresaNome(){ return (INICIO&&INICIO.cfg&&INICIO.cfg.empresa_nome)||'R.E.D. English Course'; }
 function msgContrato(o){
-  var aluno=((o.tipo==='MENOR'||o.tipo==='PJ')&&o.alunoNome)?'\n\nAluno(a): '+String(o.alunoNome).trim():'';
+  var aluno=((o.tipo==='MENOR'||o.tipo==='RESP'||o.tipo==='PJ')&&o.alunoNome)?'\n\nAluno(a): '+String(o.alunoNome).trim():'';
   return 'Oi, '+primeiroNome(o)+'! '+
     (ATUAL.ehRecibo?'Seu pagamento foi confirmado e o recibo está pronto.':'Seu contrato foi aprovado.')+' ☺️'+aluno+
     '\n\nVocê pode abrir aqui: '+o.pdfUrl+
@@ -987,11 +987,11 @@ function organizarTurmaHtml(){
   if(o.status!=='Enviado') return '';
   var feito=o.coordEnviadoPor?'<div style="background:#E9F6EE;border-radius:8px;padding:8px 12px;margin:0 0 8px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><span style="color:var(--verde);font-size:13px">Mensagem enviada por <b>'+esc_(o.coordEnviadoPor)+'</b> · '+esc_(String(o.coordEnviadoEm||'').slice(0,16))+'</span><button class="b2 mini" id="coordDesfazer">Desfazer</button></div>':'';
   return '<div class="card" style="box-shadow:0 0 0 2px var(--azul-claro)"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><h3 style="margin:0">Organizar turma</h3>'+(o.coordEnviadoPor?'<span class="tag t-Coord" style="margin:0">Coordenação ✓</span>':'')+'</div>'+feito+
-    '<p class="ajuda" style="margin-top:6px">Para a coordenação chamar '+(o.tipo==='MENOR'?'o responsável':(o.tipo==='PJ'?'o representante':'o aluno'))+' ('+esc_(primeiroNome(o))+') e combinar os horários das aulas.</p>'+
+    '<p class="ajuda" style="margin-top:6px">Para a coordenação chamar '+((o.tipo==='MENOR'||o.tipo==='RESP')?'o responsável':(o.tipo==='PJ'?'o representante':'o aluno'))+' ('+esc_(primeiroNome(o))+') e combinar os horários das aulas.</p>'+
     coordenacao().map(function(n){
       var linha='<div class="barra" style="justify-content:space-between;padding:6px 0;border-bottom:1px solid #EEF0F3">';
       if(o.coordEnviadoPor && o.coordEnviadoPor!==n){
-        return linha+'<b style="color:#5B6272">'+esc_(n)+'</b><span class="ajuda" style="margin:0">Não precisa enviar: '+esc_(o.coordEnviadoPor.split(' ')[0])+' já chamou '+(o.tipo==='MENOR'?'o responsável':(o.tipo==='PJ'?'o representante':'o aluno'))+'</span></div>';
+        return linha+'<b style="color:#5B6272">'+esc_(n)+'</b><span class="ajuda" style="margin:0">Não precisa enviar: '+esc_(o.coordEnviadoPor.split(' ')[0])+' já chamou '+((o.tipo==='MENOR'||o.tipo==='RESP')?'o responsável':(o.tipo==='PJ'?'o representante':'o aluno'))+'</span></div>';
       }
       return linha+'<b>'+esc_(n)+'</b><span class="barra">'+
         '<button class="b4 mini" data-coord="'+esc_(n)+'" data-modo="whats">WhatsApp</button>'+
@@ -1135,7 +1135,7 @@ function camposAtuais(o){
 var EXEMPLO = {
   tipo:'PF', nome:'NOME DO ALUNO', nacionalidade:'Brasileira', cpf:'000.000.000-00', nascimento:'01/01/1990',
   email:'aluno@email.com', whatsapp:'(00) 00000-0000', cep:'00000-000', endereco:'Rua Exemplo, 100', bairro:'Centro', cidade:'Cidade', uf:'UF',
-  alunoNome:'NOME DO ALUNO MENOR', alunoCpf:'000.000.000-00', alunoNascimento:'01/01/2012',
+  alunoNome:'NOME DO ALUNO', alunoCpf:'000.000.000-00', alunoNascimento:'01/01/2012',
   pjRazao:'EMPRESA EXEMPLO LTDA', pjCnpj:'00.000.000/0000-00', pjRepNome:'NOME DO REPRESENTANTE', pjRepCpf:'000.000.000-00',
   descricao:'4 (quatro) módulos de aulas, que correspondem a 2 (duas) aulas por semana', valorParcela:'105,00', parcelas:'20', validade:'20',
   diaVencimento:'10', formaPagamento:'PIX', planoNome:'Turma – Sem compromisso', primeiroPagamento:'10/11/2026'
@@ -1207,7 +1207,7 @@ var LISTA_CAMPOS = [
   ['nome','Nome do contratante (ou razão social, se PJ)'],['nacionalidade','Nacionalidade'],['cpf','CPF do contratante'],
   ['nascimento','Data de nascimento do contratante'],['endereco_completo','Endereço completo (rua, bairro, CEP, cidade - UF)'],
   ['email','E-mail'],['whatsapp','WhatsApp'],
-  ['alunoNome','Nome do aluno (menor ou funcionário da empresa)'],['alunoCpf','CPF do aluno'],['alunoNascimento','Nascimento do aluno'],
+  ['alunoNome','Nome do aluno (menor, aluno com responsável financeiro ou funcionário da empresa)'],['alunoCpf','CPF do aluno'],['alunoNascimento','Nascimento do aluno'],
   ['planoNome','Nome do plano'],['documento_contratante','CPF ou CNPJ do contratante (usado no recibo)'],['aluno_ficha','Nome do aluno (usado no recibo)'],['primeiroPagamento','Data do primeiro pagamento'],['pjRazao','Razão social'],['pjCnpj','CNPJ'],['pjRepNome','Representante legal'],['pjRepCpf','CPF do representante'],['pjRepNascimento','Nasc. do representante'],
   ['descricao','Descrição do plano'],['valorParcela','Valor da parcela'],['parcelas','Quantidade de parcelas'],['validade','Validade em meses'],
   ['primeiroPagamento','1º pagamento (dd/mm/aaaa)'],['diaVencimento','Dia de vencimento'],['formaPagamento','Forma de pagamento'],['data_extenso','Data do contrato por extenso'],
