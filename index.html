@@ -324,8 +324,10 @@
       <div class="grade">
         <div><label for="cConsultor">Consultor</label><input id="cConsultor"></div>
         <div><label for="cAnuncio">Anúncio</label><input id="cAnuncio" placeholder="Ex.: 17"></div>
-        <div class="inteiro"><label for="cAluno">Aluno(a)</label><input id="cAluno">
-          <p class="ajuda" style="margin:6px 0 0">Outra pessoa vai assinar e pagar (mãe, pai, responsável…)? Mande o link para ela: na página ela escolhe <b>"Sou responsável por outro aluno"</b> e preenche os dados dela e os do aluno. Se o aluno for menor de 18, preencha a idade aqui que essa opção já vem marcada.</p></div>
+        <div class="inteiro"><label for="cAluno">Aluno(a)</label><input id="cAluno"></div>
+        <div class="inteiro"><label for="cQuem">Quem vai assinar e pagar?</label><select id="cQuem"><option value="ALUNO">O próprio aluno</option><option value="RESP">Outra pessoa (responsável)</option></select>
+          <p class="ajuda oculto" id="cQuemDica" style="margin:6px 0 0">Mande o link para o responsável: ele preenche os dados dele e os do aluno e assina. Pela data de nascimento do aluno o contrato sai como de menor (menos de 18) ou de responsável financeiro.</p></div>
+        <div class="inteiro oculto" id="cRespBox"><label for="cResp">Nome do responsável (opcional)</label><input id="cResp" placeholder="Ex.: Maria Souza"></div>
         <div><label for="cIdade">Idade</label><input id="cIdade" inputmode="numeric"></div>
         <div><label for="cFormato">Formato</label><select id="cFormato"><option>Turma</option><option>Particular</option></select></div>
         <div class="inteiro"><label for="cPlanoSel">Plano</label><select id="cPlanoSel"><option value="">Escolha o plano…</option></select>
@@ -1016,7 +1018,11 @@ function aplicarProposta(){
   $('plano').value='__PROP'; $('plano').disabled=true;
   var r=document.querySelector('input[name=tipo][value="'+(p.tipo||'PF')+'"]'); if(r) r.checked=true;
   atualizarTipo(); atualizarPlano();
-  if(p.tipo==='MENOR') $('alunoNome').value=p.aluno; else $('nome').value=p.aluno;
+  if(p.tipo==='MENOR'){
+    $('alunoNome').value=p.aluno; if(p.responsavel) $('nome').value=p.responsavel;
+    // O consultor marcou que outra pessoa assina e paga: a opção fica travada.
+    document.querySelectorAll('input[name=tipo]').forEach(function(x){ if(x.value!=='MENOR'){ x.disabled=true; x.closest('.opcao').style.opacity='.45'; } });
+  } else $('nome').value=p.aluno;
   if(pl.documento!=='Recibo de pagamento'){ $('primeiroPagamento').value=p.primeiroPagamento; $('primeiroPagamento').readOnly=true; }
   var primeiro=String(p.aluno||'').split(' ')[0];
   $('caixaProposta').innerHTML='<b>Olá'+(primeiro?', '+esc_(primeiro.charAt(0).toUpperCase()+primeiro.slice(1).toLowerCase()):'')+'!</b> Seu plano já está separado: <b>'+esc_(pl.nome)+'</b> · R$ '+esc_(pl.valorParcela)+'/mês'+
@@ -1025,7 +1031,8 @@ function aplicarProposta(){
   var primeiroCap=primeiro.charAt(0).toUpperCase()+primeiro.slice(1).toLowerCase();
   if(p.tipo==='MENOR'){
     // Link para o responsável: não cumprimenta o aluno como se fosse ele quem preenche.
-    if(primeiro) $('heroTitulo').textContent='Falta pouco para '+primeiroCap+' começar as aulas!';
+    var pr=String(p.responsavel||'').trim().split(' ')[0]; pr=pr.charAt(0).toUpperCase()+pr.slice(1).toLowerCase();
+    if(primeiro) $('heroTitulo').textContent=(pr?'Olá, '+pr+'! ':'')+'Falta pouco para '+primeiroCap+' começar as aulas!';
     $('heroTexto').textContent='O plano já está separado. Preencha os seus dados (quem assina e paga) e os dados do aluno, e assine.';
   } else {
     if(primeiro){ $('heroTitulo').textContent='Olá, '+primeiroCap+'! Falta pouco para começar suas aulas.'; }
@@ -1083,7 +1090,7 @@ function lerMensagem(txt){
   var r={ consultor:campo('consultora?'), aluno:campo('alun[oa]s?'), idade:(campo('idade').match(/\d+/)||[''])[0],
     plano:campo('plano'), formato:campo('formato'), duracao:(campo('duracao').match(/\d+/)||[''])[0],
     aulas:(campo('aulas (?:por semana|semanais)').match(/\d+/)||[''])[0], valor:(campo('valor').match(/\d+(?:[.,]\d{1,2})?/)||[''])[0],
-    anuncio:(semAc(limpo).match(/anuncio\s*(\d+)/)||[,''])[1], data:'' };
+    anuncio:(semAc(limpo).match(/anuncio\s*(\d+)/)||[,''])[1], data:'', responsavel:campo('respons[aá]vel(?: financeiro)?') };
   // "Turma com 3 aulas semanais", "3x por semana"…
   if(!r.aulas){ var ma=semAc(limpo).match(/(\d+)\s*(?:x|vezes|aulas?)\s*(?:por semana|semanais|semanal|na semana)/); if(ma) r.aulas=ma[1]; }
   // Sem idade, calcula pela data de nascimento
@@ -1104,6 +1111,11 @@ function lerMensagem(txt){
   if(/part/.test(semAc(r.formato))) r.formato='Particular'; else if(r.formato) r.formato='Turma';
   return r;
 }
+function aplicarQuemConsultor(){
+  var resp=$('cQuem').value==='RESP';
+  $('cRespBox').classList.toggle('oculto', !resp); $('cQuemDica').classList.toggle('oculto', !resp);
+}
+function idadeMenorConsultor(){ var i=parseInt($('cIdade').value,10); if(i>0 && i<18){ $('cQuem').value='RESP'; aplicarQuemConsultor(); } }
 function preencherConsultor(){
   var r=lerMensagem($('cMensagem').value);
   var map={cConsultor:'consultor',cAnuncio:'anuncio',cAluno:'aluno',cIdade:'idade',cDuracao:'duracao',cAulas:'aulas',cValor:'valor',cData:'data'};
@@ -1111,7 +1123,11 @@ function preencherConsultor(){
   if(r.formato) $('cFormato').value=r.formato;
   if(r.plano) escolherPlanoDaMensagem(r.plano);
   if(!r.aulas && !$('cAulas').value) $('cAulas').value='2';
+  if(r.responsavel){ $('cResp').value=r.responsavel; $('cQuem').value='RESP'; aplicarQuemConsultor(); }
+  idadeMenorConsultor();
 }
+$('cQuem').addEventListener('change', aplicarQuemConsultor);
+$('cIdade').addEventListener('input', idadeMenorConsultor);
 $('linkConsultor').onclick=function(e){ e.preventDefault(); $('consultor').classList.remove('oculto'); if(!SENHA_CONSULTOR) $('cSenha').focus(); };
 $('fecharConsultor').onclick=function(){ $('consultor').classList.add('oculto'); };
 $('cBtnEntrar').onclick=function(){
@@ -1133,7 +1149,7 @@ $('cFormato').addEventListener('change', function(){
 });
 $('cGerar').onclick=function(){
   limparMsg('cMsg');
-  var d={ mensagem:$('cMensagem').value, consultor:$('cConsultor').value, anuncio:$('cAnuncio').value, aluno:$('cAluno').value, idade:$('cIdade').value,
+  var d={ mensagem:$('cMensagem').value, consultor:$('cConsultor').value, anuncio:$('cAnuncio').value, aluno:$('cAluno').value, idade:$('cIdade').value, quem:$('cQuem').value, responsavel:$('cQuem').value==='RESP'?$('cResp').value:'',
     formato:$('cFormato').value, plano:'', planoId:'', duracao:$('cDuracao').value, aulasSemana:$('cAulas').value, valor:$('cValor').value, primeiroPagamento:$('cData').value };
   var pSel=planoConsultorSel();
   if(pSel){ d.planoId=pSel.id; d.plano=pSel.documento==='Recibo de pagamento' ? 'Sem compromisso' : ((pSel.nome.match(/\d\s*m[óo]dulos?/i)||[pSel.nome])[0]); }
@@ -1143,12 +1159,13 @@ $('cGerar').onclick=function(){
   var b=this; b.disabled=true; b.textContent='Gerando…';
   run('criarLinkConsultor', SENHA_CONSULTOR, d).then(function(r){
     var pl=r.plano, recibo=pl.documento==='Recibo de pagamento';
-    $('cResumo').innerHTML='<b>'+esc_(r.aluno)+'</b>'+(r.tipo==='MENOR'?' (menor – o responsável assina)':'')+'<br>'+esc_(pl.nome)+' · R$ '+esc_(pl.valorParcela)+'/mês'+
+    $('cResumo').innerHTML='<b>'+esc_(r.aluno)+'</b>'+(r.tipo==='MENOR'?' – quem assina e paga: <b>'+esc_(r.responsavel||'o responsável')+'</b>':'')+'<br>'+esc_(pl.nome)+' · R$ '+esc_(pl.valorParcela)+'/mês'+
       (recibo?'':' · '+esc_(pl.parcelas)+' parcelas · 1ª em '+esc_(r.primeiroPagamento))+'<br>'+
       (recibo ? '<div class="ok-padrao" style="display:block;margin-top:6px;font-size:15px">Recibo – Sem compromisso ✓ <span style="font-weight:400">(o aluno vai ver a chave PIX e anexar o comprovante)</span></div>' :
        pl.personalizado ? '<div class="aviso-pers"><b>Contrato – Plano personalizado.</b> Confira a descrição: '+esc_(pl.descricao)+'</div>' : '<span class="ok-padrao">Contrato – Plano padrão da tabela ✓</span>');
     var primeiro=String(r.aluno).split(' ')[0]; primeiro=primeiro.charAt(0).toUpperCase()+primeiro.slice(1).toLowerCase();
-    $('cTextoAluno').value=r.tipo==='MENOR' ? 'Olá! Segue o link '+(recibo?'para preenchimento dos dados e envio do comprovante de pagamento':'de contrato para leitura e preenchimento dos dados')+' do(a) aluno(a) '+r.aluno+' (preencha os dados do responsável e do aluno): '+r.link :
+    var primResp=String(r.responsavel||'').trim().split(' ')[0]; primResp=primResp.charAt(0).toUpperCase()+primResp.slice(1).toLowerCase();
+    $('cTextoAluno').value=r.tipo==='MENOR' ? (primResp?'Oi, '+primResp+', segue':'Olá! Segue')+' o link '+(recibo?'para preenchimento dos dados e envio do comprovante de pagamento':'do contrato')+' do(a) aluno(a) '+r.aluno+', para leitura e preenchimento dos dados do responsável e do aluno: '+r.link :
       'Oi, '+primeiro+', segue link '+(recibo?'para preenchimento dos dados e envio do comprovante de pagamento':'de contrato para leitura e preenchimento dos dados')+': '+r.link;
     $('cTextoAluno').dataset.link=r.link;
     $('cResultado').classList.remove('oculto'); $('cGerar').classList.add('oculto');
@@ -1161,7 +1178,8 @@ function copiarTexto(t, botao, rotulo){
 $('cCopiarMsg').onclick=function(){ copiarTexto($('cTextoAluno').value, this, 'Copiar mensagem para o aluno'); };
 $('cCopiarLink').onclick=function(){ copiarTexto($('cTextoAluno').dataset.link||'', this, 'Copiar só o link'); };
 $('cNovo').onclick=function(){
-  ['cMensagem','cConsultor','cAnuncio','cAluno','cIdade','cPlano','cDuracao','cValor','cData'].forEach(function(id){ if(id!=='cConsultor') $(id).value=''; });
+  $('cQuem').value='ALUNO'; aplicarQuemConsultor();
+  ['cMensagem','cConsultor','cAnuncio','cAluno','cIdade','cResp','cPlano','cDuracao','cValor','cData'].forEach(function(id){ if(id!=='cConsultor') $(id).value=''; });
   $('cAulas').value='2'; $('cPlanoSel').value=''; aplicarPlanoConsultor(false); $('cResultado').classList.add('oculto'); $('cGerar').classList.remove('oculto'); $('cMensagem').focus();
 };
 </script>
