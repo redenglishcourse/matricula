@@ -169,7 +169,7 @@
       <label>Quem vai assinar o contrato?</label>
       <div class="opcoes" id="opTipo">
         <label class="opcao"><input type="radio" name="tipo" value="PF"> Eu sou o aluno</label>
-        <label class="opcao"><input type="radio" name="tipo" value="MENOR"> Sou responsável por aluno menor</label>
+        <label class="opcao"><input type="radio" name="tipo" value="MENOR"> Sou responsável por outro aluno</label>
         <label class="opcao"><input type="radio" name="tipo" value="PJ"> Empresa (CNPJ)</label>
       </div>
 
@@ -209,6 +209,7 @@
             <div><label for="alunoCpf">CPF do aluno</label><input id="alunoCpf" data-campo inputmode="numeric"></div>
             <div id="campoAlunoNasc"><label for="alunoNascimento">Nascimento do aluno</label><input id="alunoNascimento" data-campo placeholder="dd/mm/aaaa" inputmode="numeric"></div>
           </div>
+          <p class="ajuda oculto" id="ajudaResp" style="margin:6px 0 0">Pela data de nascimento o contrato se ajusta sozinho: aluno com menos de 18 anos, você assina como responsável legal; com 18 anos ou mais, como responsável financeiro.</p>
         </div>
 
         <div class="sub-tit">Contato e endereço</div>
@@ -323,7 +324,8 @@
       <div class="grade">
         <div><label for="cConsultor">Consultor</label><input id="cConsultor"></div>
         <div><label for="cAnuncio">Anúncio</label><input id="cAnuncio" placeholder="Ex.: 17"></div>
-        <div class="inteiro"><label for="cAluno">Aluno(a)</label><input id="cAluno"></div>
+        <div class="inteiro"><label for="cAluno">Aluno(a)</label><input id="cAluno">
+          <p class="ajuda" style="margin:6px 0 0">Outra pessoa vai assinar e pagar (mãe, pai, responsável…)? Mande o link para ela: na página ela escolhe <b>"Sou responsável por outro aluno"</b> e preenche os dados dela e os do aluno. Se o aluno for menor de 18, preencha a idade aqui que essa opção já vem marcada.</p></div>
         <div><label for="cIdade">Idade</label><input id="cIdade" inputmode="numeric"></div>
         <div><label for="cFormato">Formato</label><select id="cFormato"><option>Turma</option><option>Particular</option></select></div>
         <div class="inteiro"><label for="cPlanoSel">Plano</label><select id="cPlanoSel"><option value="">Escolha o plano…</option></select>
@@ -774,7 +776,14 @@ function lerArquivo(f){
 /* ===================== MATRÍCULA ===================== */
 var lerCodigo = null;
 
-function tipoAtual(){ var r=document.querySelector('input[name=tipo]:checked'); return r ? r.value : ''; }
+function radioTipo(){ var r=document.querySelector('input[name=tipo]:checked'); return r ? r.value : ''; }
+/* "Sou responsável por outro aluno" (MENOR no botão): a data de nascimento do aluno decide o contrato.
+   Menor de 18 (ou data ainda não preenchida) = MENOR; 18 ou mais = RESP (responsável financeiro). */
+function tipoAtual(){
+  var t=radioTipo();
+  if(t==='MENOR'){ var n=$('alunoNascimento').value.trim(); if(dataValida(n) && idade(n)>=18) return 'RESP'; }
+  return t;
+}
 function planoAtual(){ var id=$('plano').value; return D.planos.filter(function(p){ return p.id===id; })[0]; }
 function ehRecibo(){ var p=planoAtual(); return !!(p && p.documento==='Recibo de pagamento'); }
 function modeloAtual(){ var t=ehRecibo()?'RECIBO':tipoAtual(); if(!tipoAtual()) return null; return D.modelos.filter(function(m){ return m.id===t; })[0]; }
@@ -790,7 +799,13 @@ function coletar(){
 }
 
 function atualizarTipo(){
-  var t=tipoAtual();
+  var t=radioTipo();
+  // Link do consultor: o nome vem no campo do aluno; se a pessoa troca "Eu sou o aluno" ↔ "Sou responsável", leva o nome junto.
+  if(PROPOSTA && PROPOSTA.aluno){
+    var na=PROPOSTA.aluno;
+    if(t==='MENOR' && $('nome').value===na && !$('alunoNome').value){ $('alunoNome').value=na; $('nome').value=''; }
+    if(t==='PF' && $('alunoNome').value===na && !$('nome').value){ $('nome').value=na; $('alunoNome').value=''; }
+  }
   document.querySelectorAll('.opcao').forEach(function(l){ l.classList.toggle('sel', l.querySelector('input').checked); });
   $('blocoCampos').classList.toggle('oculto', !t);
   $('cardContrato').classList.toggle('oculto', !t);
@@ -799,6 +814,7 @@ function atualizarTipo(){
   $('blocoPJ').classList.toggle('oculto', t!=='PJ');
   $('blocoAluno').classList.toggle('oculto', t==='PF' || !t);
   $('campoAlunoNasc').classList.toggle('oculto', t!=='MENOR');
+  $('ajudaResp').classList.toggle('oculto', t!=='MENOR');
   $('titPF').textContent = t==='MENOR' ? 'Dados do responsável (quem assina e paga)' : 'Dados do aluno';
   atualizarContrato();
 }
@@ -865,16 +881,16 @@ function validar(o){
   var faltando=[];
   var obrig={email:'E-mail',whatsapp:'WhatsApp',cep:'CEP',uf:'Estado',endereco:'Rua e número',bairro:'Bairro',cidade:'Cidade',primeiroPagamento:'Data do pagamento',formaPagamento:'Forma de pagamento'};
   if(t!=='PJ'){ obrig.nome='Nome completo'; obrig.cpf='CPF'; obrig.nascimento='Data de nascimento'; obrig.nacionalidade='Nacionalidade'; }
-  if(t==='MENOR'){ obrig.alunoNome='Nome do aluno'; obrig.alunoCpf='CPF do aluno'; obrig.alunoNascimento='Nascimento do aluno'; }
+  if(t==='MENOR' || t==='RESP'){ obrig.alunoNome='Nome do aluno'; obrig.alunoCpf='CPF do aluno'; obrig.alunoNascimento='Nascimento do aluno'; }
   if(t==='PJ'){ obrig.pjRazao='Razão social'; obrig.pjCnpj='CNPJ'; obrig.pjRepNome='Representante legal'; obrig.pjRepCpf='CPF do representante'; obrig.pjRepNascimento='Nascimento do representante'; obrig.alunoNome='Nome do aluno'; }
   Object.keys(obrig).forEach(function(k){ if(!o[k]) faltando.push(obrig[k]); });
   if(faltando.length) return 'Preencha: '+faltando.join(', ')+'.';
   if(t!=='PJ' && !cpfValido(o.cpf)) return 'O CPF informado não é válido.';
   if(t!=='PJ' && !dataValida(o.nascimento)) return 'Data de nascimento inválida (use dd/mm/aaaa).';
-  if(t==='PF' && idade(o.nascimento)<18) return 'O aluno é menor de idade. Escolha "Sou responsável por aluno menor".';
-  if(t==='MENOR' && idade(o.nascimento)<18) return 'O responsável precisa ser maior de idade.';
-  if(t==='MENOR' && !cpfValido(o.alunoCpf)) return 'O CPF do aluno não é válido.';
-  if(t==='MENOR' && !dataValida(o.alunoNascimento)) return 'Data de nascimento do aluno inválida.';
+  if(t==='PF' && idade(o.nascimento)<18) return 'O aluno é menor de idade. Escolha "Sou responsável por outro aluno".';
+  if((t==='MENOR' || t==='RESP') && idade(o.nascimento)<18) return 'O responsável precisa ser maior de idade.';
+  if((t==='MENOR' || t==='RESP') && !cpfValido(o.alunoCpf)) return 'O CPF do aluno não é válido.';
+  if((t==='MENOR' || t==='RESP') && !dataValida(o.alunoNascimento)) return 'Data de nascimento do aluno inválida (use dd/mm/aaaa).';
   if(t==='PJ' && !cnpjValido(o.pjCnpj)) return 'O CNPJ informado não é válido.';
   if(t==='PJ' && !cpfValido(o.pjRepCpf)) return 'O CPF do representante não é válido.';
   if(t==='PJ' && !dataValida(o.pjRepNascimento)) return 'Data de nascimento do representante inválida.';
@@ -1006,8 +1022,15 @@ function aplicarProposta(){
   $('caixaProposta').innerHTML='<b>Olá'+(primeiro?', '+esc_(primeiro.charAt(0).toUpperCase()+primeiro.slice(1).toLowerCase()):'')+'!</b> Seu plano já está separado: <b>'+esc_(pl.nome)+'</b> · R$ '+esc_(pl.valorParcela)+'/mês'+
     (pl.documento!=='Recibo de pagamento' ? ' · 1ª mensalidade em <b>'+esc_(p.primeiroPagamento)+'</b>' : '')+'. Preencha seus dados abaixo e confira se o seu nome está completo.';
   $('caixaProposta').classList.add('oculto');
-  if(primeiro){ $('heroTitulo').textContent='Olá, '+primeiro.charAt(0).toUpperCase()+primeiro.slice(1).toLowerCase()+'! Falta pouco para começar suas aulas.'; }
-  $('heroTexto').textContent='Seu plano já está separado. Confira se o seu nome está completo, preencha seus dados e assine.';
+  var primeiroCap=primeiro.charAt(0).toUpperCase()+primeiro.slice(1).toLowerCase();
+  if(p.tipo==='MENOR'){
+    // Link para o responsável: não cumprimenta o aluno como se fosse ele quem preenche.
+    if(primeiro) $('heroTitulo').textContent='Falta pouco para '+primeiroCap+' começar as aulas!';
+    $('heroTexto').textContent='O plano já está separado. Preencha os seus dados (quem assina e paga) e os dados do aluno, e assine.';
+  } else {
+    if(primeiro){ $('heroTitulo').textContent='Olá, '+primeiroCap+'! Falta pouco para começar suas aulas.'; }
+    $('heroTexto').textContent='Seu plano já está separado. Confira se o seu nome está completo, preencha seus dados e assine.';
+  }
   mostrarPlanoCard();
   atualizarContrato();
 }
@@ -1125,7 +1148,8 @@ $('cGerar').onclick=function(){
       (recibo ? '<div class="ok-padrao" style="display:block;margin-top:6px;font-size:15px">Recibo – Sem compromisso ✓ <span style="font-weight:400">(o aluno vai ver a chave PIX e anexar o comprovante)</span></div>' :
        pl.personalizado ? '<div class="aviso-pers"><b>Contrato – Plano personalizado.</b> Confira a descrição: '+esc_(pl.descricao)+'</div>' : '<span class="ok-padrao">Contrato – Plano padrão da tabela ✓</span>');
     var primeiro=String(r.aluno).split(' ')[0]; primeiro=primeiro.charAt(0).toUpperCase()+primeiro.slice(1).toLowerCase();
-    $('cTextoAluno').value='Oi, '+primeiro+', segue link '+(recibo?'para preenchimento dos dados e envio do comprovante de pagamento':'de contrato para leitura e preenchimento dos dados')+': '+r.link;
+    $('cTextoAluno').value=r.tipo==='MENOR' ? 'Olá! Segue o link '+(recibo?'para preenchimento dos dados e envio do comprovante de pagamento':'de contrato para leitura e preenchimento dos dados')+' do(a) aluno(a) '+r.aluno+' (preencha os dados do responsável e do aluno): '+r.link :
+      'Oi, '+primeiro+', segue link '+(recibo?'para preenchimento dos dados e envio do comprovante de pagamento':'de contrato para leitura e preenchimento dos dados')+': '+r.link;
     $('cTextoAluno').dataset.link=r.link;
     $('cResultado').classList.remove('oculto'); $('cGerar').classList.add('oculto');
   }).catch(function(e){ mostrarMsg('cMsg', e.message); }).then(function(){ b.disabled=false; b.textContent='Gerar link de contrato'; });
