@@ -340,6 +340,8 @@
         <p class="ajuda inteiro" id="cHorasDica" style="margin:0"></p>
         <div><label for="cValor">Valor mensal (R$)</label><input id="cValor" inputmode="decimal"></div>
         <div id="cDataBox"><label for="cData">1ª mensalidade</label><input id="cData" placeholder="dd/mm/aaaa" inputmode="numeric"></div>
+        <div class="inteiro" id="cMultaBox"><label for="cMulta">Multa de cancelamento</label><select id="cMulta"><option value="30" selected>30% (padrão)</option><option value="25">25%</option><option value="20">20%</option><option value="15">15%</option><option value="10">10%</option></select>
+          <p class="ajuda" style="margin:6px 0 0">Só mude se você combinou outra multa com o aluno. O contrato já sai com essa porcentagem.</p></div>
       </div>
       <p class="ajuda" id="cDataDica" style="margin:6px 0 0">Você pode escolher qualquer data para a 1ª mensalidade.</p>
       <button type="button" class="btn btn-grande" id="cGerar">Gerar link de contrato</button>
@@ -954,7 +956,7 @@ function iniciarForm(){
     var cod=lerCodigo();
     if(!erro && D.cfg.exigir_codigo && !/^\d{6}$/.test(cod)) erro='Digite o código de 6 números enviado para o seu e-mail.';
     if(erro) return mostrarMsg('msgEnviar', erro);
-    if(PROPOSTA) o.proposta=PARAMS.proposta;
+    if(PROPOSTA){ o.proposta=PARAMS.proposta; o.multa=PROPOSTA.multa; }
     o.indicacoes=ehRecibo() ? [] : lerIndicacoes();
     o.concordo=true; o.codigo=cod; o.ip=IP; o.dispositivo=navigator.userAgent; o.negociar='';
     if(!recibo) o.assinatura=pads.form.imagem();
@@ -1016,6 +1018,8 @@ else {
 /* ===================== LINK DO CONSULTOR (aluno) ===================== */
 function aplicarProposta(){
   var p=PROPOSTA, pl=p.plano;
+  // Multa negociada: o servidor já manda o texto do contrato com a porcentagem combinada.
+  if(p.modelos) D.modelos.forEach(function(m){ if(p.modelos[m.id]) m.texto=p.modelos[m.id]; });
   D.planos.push({ id:'__PROP', nome:pl.nome, descricao:pl.descricao, valorParcela:pl.valorParcela, parcelas:pl.parcelas, validade:pl.validade, documento:pl.documento, ativo:true, pers:pl.id==='PERS' });
   $('plano').innerHTML += '<option value="__PROP">'+esc_(pl.nome)+'</option>';
   $('plano').value='__PROP'; $('plano').disabled=true;
@@ -1112,7 +1116,7 @@ function aplicarPlanoConsultor(preencherValores){
     if(preencherValores){ $('cValor').value=p.valorParcela||''; $('cAulas').value=String((p.info&&p.info.aulas)||2); if(p.documento!=='Recibo de pagamento') $('cDuracao').value=p.validade||''; }
   }
   var rec=reciboConsultor();
-  ['cDuracaoBox','cDataBox','cDataDica'].forEach(function(id){ $(id).classList.toggle('oculto', rec); });
+  ['cDuracaoBox','cDataBox','cDataDica','cMultaBox'].forEach(function(id){ $(id).classList.toggle('oculto', rec); });
   $('cPlanoAviso').classList.toggle('oculto', !rec);
   atualizarAulaEHoras();
 }
@@ -1216,7 +1220,7 @@ $('cFormato').addEventListener('change', function(){
 $('cGerar').onclick=function(){
   limparMsg('cMsg');
   var d={ mensagem:$('cMensagem').value, consultor:$('cConsultor').value, anuncio:$('cAnuncio').value, aluno:$('cAluno').value, idade:$('cIdade').value, quem:$('cQuem').value, responsavel:$('cQuem').value!=='ALUNO'?$('cResp').value:'',
-    formato:$('cFormato').value, plano:'', planoId:'', duracao:$('cDuracao').value, aulasSemana:$('cAulas').value, minutosAula:$('cMin').value, horasCertificado:$('cHoras').value, valor:$('cValor').value, primeiroPagamento:$('cData').value };
+    formato:$('cFormato').value, plano:'', planoId:'', duracao:$('cDuracao').value, aulasSemana:$('cAulas').value, minutosAula:$('cMin').value, horasCertificado:$('cHoras').value, valor:$('cValor').value, primeiroPagamento:$('cData').value, multa:reciboConsultor()?'30':$('cMulta').value };
   var pSel=planoConsultorSel();
   if(pSel){ d.planoId=pSel.id; d.plano=pSel.documento==='Recibo de pagamento' ? 'Sem compromisso' : ((pSel.nome.match(/\d\s*m[óo]dulos?/i)||[pSel.nome])[0]); }
   else d.plano=$('cPlano').value;
@@ -1225,7 +1229,7 @@ $('cGerar').onclick=function(){
   var b=this; b.disabled=true; b.textContent='Gerando…';
   run('criarLinkConsultor', SENHA_CONSULTOR, d).then(function(r){
     // Proteção: se o servidor devolveu outro tipo, o Apps Script ainda está na versão antiga (faltou "Nova versão" na implantação).
-    if(r.v!==2 || (d.quem==='RESP' && r.tipo!=='MENOR') || (d.quem==='PJ' && r.tipo!=='PJ')){
+    if(r.v!==2 || (d.quem==='RESP' && r.tipo!=='MENOR') || (d.quem==='PJ' && r.tipo!=='PJ') || String(r.multa||30)!==d.multa){
       mostrarMsg('cMsg','O link saiu errado: o servidor ainda está na versão antiga. Avise o administrador para publicar a Nova versão no Apps Script e gere o link de novo. NÃO envie este link.');
       return;
     }
@@ -1234,7 +1238,8 @@ $('cGerar').onclick=function(){
       (recibo?'':' · '+esc_(pl.parcelas)+' parcelas · 1ª em '+esc_(r.primeiroPagamento))+'<br>'+
       (recibo ? '<div class="ok-padrao" style="display:block;margin-top:6px;font-size:15px">Recibo – Sem compromisso ✓ <span style="font-weight:400">(o aluno vai ver a chave PIX e anexar o comprovante)</span></div>' :
        pl.personalizado ? '<div class="aviso-pers"><b>Contrato – Plano personalizado.</b> Confira a descrição: '+esc_(pl.descricao)+'</div>' :
-       '<span class="ok-padrao">Contrato – Plano padrão da tabela'+(pl.valorNegociado?', com valor negociado':'')+' ✓</span><div style="margin-top:6px;font-size:13px">'+esc_(pl.descricao)+'</div>');
+       '<span class="ok-padrao">Contrato – Plano padrão da tabela'+(pl.valorNegociado?', com valor negociado':'')+' ✓</span><div style="margin-top:6px;font-size:13px">'+esc_(pl.descricao)+'</div>')+
+      (!recibo && r.multa && r.multa!==30 ? '<div class="aviso-pers"><b>Multa de cancelamento negociada: '+esc_(r.multa)+'%</b> (o padrão é 30%). O contrato deste link já sai assim.</div>' : '');
     var primeiro=String(r.aluno).split(' ')[0]; primeiro=primeiro.charAt(0).toUpperCase()+primeiro.slice(1).toLowerCase();
     var primResp=String(r.responsavel||'').trim().split(' ')[0]; primResp=primResp.charAt(0).toUpperCase()+primResp.slice(1).toLowerCase();
     $('cTextoAluno').value=(r.tipo==='MENOR'||r.tipo==='PJ') ? (primResp?'Oi, '+primResp+', segue':'Olá! Segue')+' o link '+(recibo?'para preenchimento dos dados e envio do comprovante de pagamento':'do contrato')+' do(a) aluno(a) '+r.aluno+', para leitura e preenchimento dos dados '+(r.tipo==='PJ'?'da empresa':'do responsável')+' e do aluno: '+r.link :
@@ -1252,7 +1257,7 @@ $('cCopiarLink').onclick=function(){ copiarTexto($('cTextoAluno').dataset.link||
 $('cNovo').onclick=function(){
   $('cQuem').value='ALUNO'; aplicarQuemConsultor();
   ['cMensagem','cConsultor','cAnuncio','cAluno','cIdade','cResp','cPlano','cDuracao','cValor','cData'].forEach(function(id){ if(id!=='cConsultor') $(id).value=''; });
-  $('cAulas').value='2'; $('cPlanoSel').value=''; $('cFormato').value='Turma'; $('cHoras').value=''; MIN_MANUAL=false; HORAS_MANUAL=false; aplicarPlanoConsultor(false); $('cResultado').classList.add('oculto'); $('cGerar').classList.remove('oculto'); $('cMensagem').focus();
+  $('cAulas').value='2'; $('cMulta').value='30'; $('cPlanoSel').value=''; $('cFormato').value='Turma'; $('cHoras').value=''; MIN_MANUAL=false; HORAS_MANUAL=false; aplicarPlanoConsultor(false); $('cResultado').classList.add('oculto'); $('cGerar').classList.remove('oculto'); $('cMensagem').focus();
 };
 </script>
 </body>
